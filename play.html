@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CUBE — Play 3D Full-Screen Studio</title>
+  <meta name="description" content="Full-screen interactive 3D Rubik's Cube playground with all 18 moves, timer, and 8 real solving methods." />
+
+  <!-- Google Fonts: Sora (600 headings), Inter (body), JetBrains Mono (labels) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Play Full-Screen Styles -->
+  <link rel="stylesheet" href="css/play.css?v=30" />
+
+  <!-- Three.js Import Map (CDN — identical to index.html) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- GSAP (CDN) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+</head>
+<body class="play-page is-entering">
+  <!-- Monochrome Radial Spotlight (#c6cad0 -> #8a8f98 -> #000000) + Subtle Anti-Banding Dither -->
+  <div id="play-spotlight" aria-hidden="true"></div>
+  <div class="play-dither" aria-hidden="true"></div>
+
+  <!-- Soft Dark Contact Shadow Under the Cube -->
+  <div id="play-contact-shadow" aria-hidden="true"></div>
+
+  <!-- Full-Viewport Interactive 3D WebGL Canvas (drag anywhere to orbit) -->
+  <div id="play-canvas-wrap" role="region" aria-label="Interactive 3D Rubik's Cube — drag to rotate">
+    <canvas id="play-canvas"></canvas>
+  </div>
+
+  <!-- Minimal Floating Top Bar: ← Back (top-left) + Live Telemetry (top-right) -->
+  <header class="play-topbar" id="play-topbar">
+    <a href="index.html#hero" class="play-back-btn" id="btn-back" aria-label="Back to landing page">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <path d="M15.5 10h-11m0 0 4.5-4.5M4.5 10l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span>Back</span>
+      <kbd class="back-kbd" aria-hidden="true">ESC</kbd>
+    </a>
+
+    <div class="play-telemetry" id="play-telemetry">
+      <div class="play-status-pill" id="play-status-pill">
+        <span class="status-dot"></span>
+        <span id="play-status-text">SOLVED</span>
+      </div>
+
+      <div class="telemetry-stat" aria-label="Move counter">
+        <span class="telemetry-val" id="play-move-count">0</span>
+        <span class="telemetry-unit">MOVES</span>
+      </div>
+
+      <span class="telemetry-div" aria-hidden="true"></span>
+
+      <div class="telemetry-stat telemetry-timer" aria-label="Solve timer">
+        <span class="telemetry-val" id="play-timer">00:00.0</span>
+      </div>
+
+      <button type="button" class="play-icon-btn" id="btn-reset-view" title="Reset camera angle" aria-label="Reset camera angle">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+          <path d="M3.5 10a6.5 6.5 0 1 1 1.9 4.6M3.5 15v-4h4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Subtle Centered Orbit Hint (fades once user drags) -->
+  <div class="play-orbit-hint" id="play-orbit-hint" aria-hidden="true">
+    DRAG TO ORBIT · KEYS R L U D F B (+ SHIFT PRIME) · ESC BACK
+  </div>
+
+  <!-- Compact Bottom Control Bar: Live Solve Stage Indicator + 18 Move Buttons + Actions -->
+  <section class="play-dock-wrap" aria-label="Cube controls">
+    <div class="play-solve-stage" id="play-solve-stage" role="status" aria-live="polite" hidden></div>
+    <div class="play-dock" id="play-dock">
+      <!-- Row 1: Method Selector + Primary Actions -->
+      <div class="dock-actions-row">
+        <div class="dock-method-wrap">
+          <label for="play-method-select" class="dock-method-label">SOLVER</label>
+          <select id="play-method-select" class="dock-method-select" aria-label="Select solving method">
+            <optgroup label="Beginner &amp; Foundation">
+              <option value="lbl" selected>Beginner LBL</option>
+              <option value="beginner-cfop">Beginner CFOP</option>
+            </optgroup>
+            <optgroup label="Speedcubing">
+              <option value="cfop">CFOP</option>
+              <option value="roux">Roux</option>
+              <option value="petrus">Petrus</option>
+              <option value="zz">ZZ</option>
+            </optgroup>
+            <optgroup label="Alternative &amp; Specialty">
+              <option value="corners-first">Corners-First</option>
+              <option value="fmc">Fewest Moves</option>
+            </optgroup>
+          </select>
+        </div>
+
+        <div class="dock-action-btns">
+          <button type="button" class="dock-btn dock-btn-primary" id="btn-scramble">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M3 6h3.2c1.2 0 2.2.7 2.8 1.7l2 3.6c.6 1 1.6 1.7 2.8 1.7H17m0 0-2.5-2.5M17 13l-2.5 2.5M3 13h3.2c.8 0 1.6-.3 2.1-.9M17 6h-3.2c-.8 0-1.6.3-2.1.9M17 6l-2.5-2.5M17 6l-2.5 2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Scramble</span>
+          </button>
+
+          <button type="button" class="dock-btn dock-btn-solve" id="btn-solve" disabled>
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M4.5 10.5 8.2 14.2 15.8 6.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Solve</span>
+          </button>
+
+          <button type="button" class="dock-btn dock-btn-ghost" id="btn-reset">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M4 10a6 6 0 1 0 1.75-4.24L4 7.5M4 3.5v4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Reset</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Thin Scramble Strip (visible after clicking Scramble, highlights each move as it plays) -->
+      <div class="dock-scramble-row" id="play-scramble-row" hidden>
+        <span class="dock-scramble-tag">SCRAMBLE</span>
+        <div class="dock-scramble-chips" id="play-scramble-chips" aria-label="Generated scramble sequence"></div>
+      </div>
+
+      <!-- Row 2: All 18 Outer-Face Move Buttons (6 faces × CW, Prime, Half-Turn) -->
+      <div class="dock-moves-grid" role="group" aria-label="18 Rubik's Cube face turns">
+        <button type="button" class="dock-move-btn" data-move="R">R</button>
+        <button type="button" class="dock-move-btn" data-move="L">L</button>
+        <button type="button" class="dock-move-btn" data-move="U">U</button>
+        <button type="button" class="dock-move-btn" data-move="D">D</button>
+        <button type="button" class="dock-move-btn" data-move="F">F</button>
+        <button type="button" class="dock-move-btn" data-move="B">B</button>
+
+        <button type="button" class="dock-move-btn is-prime" data-move="R'">R'</button>
+        <button type="button" class="dock-move-btn is-prime" data-move="L'">L'</button>
+        <button type="button" class="dock-move-btn is-prime" data-move="U'">U'</button>
+        <button type="button" class="dock-move-btn is-prime" data-move="D'">D'</button>
+        <button type="button" class="dock-move-btn is-prime" data-move="F'">F'</button>
+        <button type="button" class="dock-move-btn is-prime" data-move="B'">B'</button>
+
+        <button type="button" class="dock-move-btn is-double" data-move="R2">R2</button>
+        <button type="button" class="dock-move-btn is-double" data-move="L2">L2</button>
+        <button type="button" class="dock-move-btn is-double" data-move="U2">U2</button>
+        <button type="button" class="dock-move-btn is-double" data-move="D2">D2</button>
+        <button type="button" class="dock-move-btn is-double" data-move="F2">F2</button>
+        <button type="button" class="dock-move-btn is-double" data-move="B2">B2</button>
+      </div>
+    </div>
+    <footer class="play-footer-copyright">© 2026 Baarath R. All rights reserved.</footer>
+  </section>
+
+  <!-- Play 3D Full-Screen Engine -->
+  <script type="module" src="js/play.js?v=5"></script>
+</body>
+</html>

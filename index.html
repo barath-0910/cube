@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CUBE — 43 Quintillion Ways. One Solution.</title>
+  <meta name="description" content="An interactive 3D motion exploration of the Rubik's Cube — 26 cubies, 43 quintillion permutations, God's Number 20, exploded anatomy, and live 3D playground." />
+
+  <!-- Google Fonts: Sora (600 headings), Inter (body), JetBrains Mono (labels) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="css/style.css?v=30" />
+
+  <!-- Three.js Import Map (CDN) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- GSAP + ScrollTrigger & Lenis (CDN) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
+</head>
+<body class="is-loading">
+  <!-- Ambient Background Layers -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-vignette" aria-hidden="true"></div>
+
+  <!-- Soft Radial Halo (#1b2a4a -> transparent) + Soft Cyan Contact Glow behind the 3D cube -->
+  <div id="cube-stage-bg" aria-hidden="true">
+    <div id="cube-contact-glow"></div>
+  </div>
+
+  <!-- Act 1 Monochrome Studio Spotlight Backdrop (pure black fading into soft light-grey pool, Play-page style) -->
+  <div id="act1-spotlight-bg" aria-hidden="true">
+    <div class="act1-spotlight-dither"></div>
+  </div>
+
+  <!-- Scramble Watermark Layer (truly BEHIND the 3D WebGL canvas) -->
+  <div class="scramble-notation-bg" id="scramble-notation-bg" aria-hidden="true">
+    <span id="scramble-big-move">SOLVED</span>
+  </div>
+
+  <!-- Persistent Fixed 3D WebGL Canvas -->
+  <div id="canvas-wrap" aria-hidden="true">
+    <canvas id="cube-canvas"></canvas>
+  </div>
+
+  <!-- 1. PRELOADER -->
+  <div id="preloader" role="status" aria-live="polite">
+    <div class="preloader-inner">
+      <div class="preloader-top">
+        <span class="preloader-brand">
+          <svg class="brand-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" />
+            <rect x="9.25" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.55" />
+            <rect x="16.5" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" />
+            <rect x="2" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.55" />
+            <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1" fill="#00E5FF" />
+            <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.55" />
+            <rect x="2" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" />
+            <rect x="9.25" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.55" />
+            <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" />
+          </svg>
+          CUBE
+        </span>
+        <span class="mono-tag" id="preloader-status">INITIALIZING GEOMETRY</span>
+      </div>
+      <div class="preloader-bottom">
+        <div class="preloader-bar-track">
+          <div class="preloader-bar-fill" id="preloader-bar"></div>
+        </div>
+        <div class="preloader-meta">
+          <span class="mono-tag">26 CUBIES · 1 CORE · 54 STICKERS</span>
+          <span class="preloader-pct" id="preloader-pct">00%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Top Scroll Progress & Minimal Floating Nav -->
+  <div class="scroll-progress-track" aria-hidden="true">
+    <div class="scroll-progress-bar" id="scroll-progress-bar"></div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a href="#hero" class="brand-link" data-scroll-to="#hero">
+        <svg class="brand-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" />
+          <rect x="9.25" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+          <rect x="16.5" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" />
+          <rect x="2" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+          <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1" fill="#00E5FF" />
+          <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+          <rect x="2" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" />
+          <rect x="9.25" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+          <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" />
+        </svg>
+        <span>CUBE</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#story" data-scroll-to="#story">Story</a>
+        <a href="#knowledge" data-scroll-to="#knowledge">Method</a>
+        <a href="#play" data-scroll-to="#play">Play</a>
+        <a href="#themes" data-scroll-to="#themes">Themes</a>
+      </nav>
+      <a href="play.html" class="nav-cta" id="nav-play-3d">Play 3D</a>
+    </div>
+  </header>
+
+  <main id="smooth-content">
+    <!-- 2. HERO SECTION -->
+    <section id="hero" class="section section-hero">
+      <div class="container hero-layout">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="pulse-dot"></span>
+            <span>01 // COMBINATORIAL MECHANICS</span>
+          </div>
+          <h1 class="hero-title">
+            43 Quintillion Ways.<br />
+            <span class="accent-text">One Solution.</span>
+          </h1>
+          <p class="hero-desc">
+            Twenty-six interlocking cubies rotating around a single three-axis core.
+            Every state—from chaos to symmetry—lies at most twenty moves away.
+          </p>
+          <div class="hero-actions">
+            <a href="#play" class="btn-primary" data-scroll-to="#play">
+              <span>Try the Cube</span>
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M4.5 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+            <a href="#story" class="btn-ghost" data-scroll-to="#story">Explore 3-Act Story</a>
+          </div>
+          <div class="hero-stats">
+            <div class="stat-item">
+              <span class="stat-val">4.32 × 10<sup>19</sup></span>
+              <span class="stat-label">PERMUTATIONS</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <span class="stat-val">20</span>
+              <span class="stat-label">GOD'S NUMBER</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <span class="stat-val">26</span>
+              <span class="stat-label">MOVING CUBIES</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated touch/drag target over the 3D cube in Hero -->
+        <div class="hero-stage-pad cube-drag-pad" data-drag-zone="hero" role="region" aria-label="Interactive 3D Rubik's Cube — drag to rotate">
+          <div class="drag-hint">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M10 2.5v15M2.5 10h15M10 2.5 7.5 5M10 2.5 12.5 5M10 17.5 7.5 15M10 17.5 12.5 15M2.5 10 5 7.5M2.5 10 5 12.5M17.5 10 15 7.5M17.5 10 15 12.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>DRAG TO ROTATE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-cue" aria-hidden="true">
+        <span>SCROLL TO EXPLORE</span>
+        <div class="scroll-cue-line"></div>
+      </div>
+    </section>
+
+    <!-- 3. UNIFIED PINNED 3-ACT 3D STORY: ANATOMY (0–45%) -> CHAOS (45–62%) -> ORDER (62–100%) -->
+    <section id="story" class="section section-story">
+      <div class="story-pin">
+        <div class="container story-hud">
+          <!-- Shared Top Bar: Act Breadcrumb + Method Selector Pill + Live Status Pill -->
+          <div class="story-top">
+            <div class="story-acts-nav" aria-label="Story acts">
+              <span class="act-tab is-active" data-act="1">01 · ANATOMY</span>
+              <span class="act-sep">/</span>
+              <span class="act-tab" data-act="2">02 · CHAOS</span>
+              <span class="act-sep">/</span>
+              <span class="act-tab" data-act="3">03 · ORDER</span>
+            </div>
+
+            <div class="method-control-pill" id="method-control-pill">
+              <div class="method-select-wrap">
+                <select id="method-select" class="method-select" aria-label="Select Rubik's Cube solving method">
+                  <optgroup label="Beginner &amp; Foundation">
+                    <option value="lbl" selected>Beginner LBL</option>
+                    <option value="beginner-cfop">Beginner CFOP</option>
+                  </optgroup>
+                  <optgroup label="Speedcubing">
+                    <option value="cfop">CFOP</option>
+                    <option value="roux">Roux</option>
+                    <option value="petrus">Petrus</option>
+                    <option value="zz">ZZ</option>
+                  </optgroup>
+                  <optgroup label="Alternative &amp; Specialty">
+                    <option value="corners-first">Corners-First</option>
+                    <option value="fmc">Fewest Moves</option>
+                  </optgroup>
+                </select>
+              </div>
+              <span class="method-pill-div" aria-hidden="true"></span>
+              <button type="button" class="new-scramble-btn" id="btn-new-scramble" title="Generate a new random 20-move scramble">
+                <span aria-hidden="true">🎲</span>
+                <span>New scramble</span>
+              </button>
+              <span class="solver-busy-tag" id="solver-busy-tag" aria-live="polite">solving…</span>
+            </div>
+
+            <div class="scramble-phase-pill" id="story-phase-pill">
+              <span class="phase-dot"></span>
+              <span id="story-phase-label">ACT 1 · ANATOMY</span>
+            </div>
+          </div>
+
+          <!-- Center Stage Overlay Container -->
+          <div class="story-middle">
+            <!-- ACT 1 LAYER: Teardown on the Ground (Explode -> Settle -> Inspect -> Reassemble) -->
+            <div class="story-layer story-act1-layer" id="story-act1-layer">
+              <div class="exploded-header" id="story-act1-header">
+                <h2 class="section-title" id="act1-title">Anatomy of Precision</h2>
+                <p class="section-sub" id="act1-sub">
+                  All 26 cubies separate outward along their axes to expose the hidden three-axis core.
+                </p>
+              </div>
+
+              <!-- Engraved Floor Row Labels (CORNERS ×8, EDGES ×12, CENTRES ×6, CORE ×1) -->
+              <div class="floor-labels-layer" id="floor-labels-layer" aria-hidden="true">
+                <span class="floor-label" id="floor-label-corners">CORNERS <em>×8</em></span>
+                <span class="floor-label" id="floor-label-edges">EDGES <em>×12</em></span>
+                <span class="floor-label" id="floor-label-centres">CENTRES <em>×6</em></span>
+                <span class="floor-label" id="floor-label-core">CORE <em>×1</em></span>
+              </div>
+
+              <!-- Step 3: Localised 360° Drag Hotspot over the lifted hero piece (never blocks page scroll outside) -->
+              <div class="inspect-drag-zone" id="inspect-drag-zone" role="region" aria-label="Drag to inspect 3D piece">
+                <span class="inspect-drag-hint" id="inspect-drag-hint">
+                  <svg viewBox="0 0 20 20" width="13" height="13" fill="none" aria-hidden="true">
+                    <path d="M10 2.5v15M2.5 10h15M10 2.5 7.5 5M10 2.5 12.5 5M10 17.5 7.5 15M10 17.5 12.5 15M2.5 10 5 7.5M2.5 10 5 12.5M17.5 10 15 7.5M17.5 10 15 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Drag to inspect</span>
+                </span>
+              </div>
+
+              <!-- Step 3: Piece Inspect Info Card (right side on desktop, below piece on mobile) -->
+              <article class="inspect-info-card" id="inspect-info-card" aria-live="polite">
+                <div class="inspect-card-top">
+                  <div class="inspect-step-dots" id="inspect-step-dots" aria-hidden="true">
+                    <span data-inspect-dot="0"></span>
+                    <span data-inspect-dot="1"></span>
+                    <span data-inspect-dot="2"></span>
+                    <span data-inspect-dot="3"></span>
+                  </div>
+                  <span class="inspect-count-pill" id="inspect-count">×1</span>
+                </div>
+                <div class="inspect-meta-row">
+                  <span class="inspect-kicker" id="inspect-kicker">01 / 04 · CORE</span>
+                  <span class="inspect-sticker-pill" id="inspect-stickers">0 STICKERS · 3 AXLES</span>
+                </div>
+                <h3 class="inspect-title" id="inspect-title">Cube Core</h3>
+                <p class="inspect-fact" id="inspect-fact">
+                  Holds the 6 centres on 3 axles; the centres only spin, never move.
+                </p>
+              </article>
+            </div>
+
+            <!-- ACT 2 & ACT 3 LAYER: Notation Panel, Move Counter & Dynamic Method Stages -->
+            <div class="story-layer story-act23-layer" id="story-act23-layer">
+              <div class="story-side-left" id="story-side-left">
+                <div class="story-panel-card" id="story-notation-card">
+                  <div class="card-micro-head">
+                    <span class="mono-label">ACTIVE NOTATION</span>
+                  </div>
+                  <div class="active-move-box">
+                    <span class="active-move-symbol" id="scramble-active-move">—</span>
+                    <span class="active-move-desc" id="scramble-active-desc">Reassembling cube</span>
+                  </div>
+                </div>
+
+                <div class="story-panel-card" id="story-counter-card">
+                  <div class="card-micro-head">
+                    <span class="mono-label">MOVE COUNTER</span>
+                    <button type="button" class="autoplay-btn" id="btn-autoplay" title="Auto-play the full Act 3 solve">
+                      <span id="autoplay-icon">▶</span>
+                      <span id="autoplay-label">Auto-play</span>
+                    </button>
+                  </div>
+                  <div class="move-counter-box move-counter-left">
+                    <span class="move-counter-prefix" id="move-counter-prefix">Move</span>
+                    <span class="move-counter-num" id="scramble-counter">00</span>
+                    <span class="move-counter-total" id="scramble-counter-total">/ 20</span>
+                  </div>
+                  <span class="mono-sub" id="scramble-step-sub">ACT 2 · CHAOS</span>
+                </div>
+              </div>
+
+              <div class="story-side-right" id="story-side-right">
+                <!-- Act 2 Chaos Info -->
+                <div class="story-panel-card chaos-info-card" id="chaos-info-card">
+                  <span class="mono-label">ACT 2 // CHAOS</span>
+                  <h3 class="chaos-card-title">20-Move Random Scramble</h3>
+                  <p class="chaos-card-desc">Every quarter and half turn pushes the 26 cubies deeper into the 43-quintillion state space.</p>
+                </div>
+
+                <!-- Act 3 Order: Dynamic Method Stages -->
+                <div class="story-panel-card order-steps-card" id="order-steps-card">
+                  <div class="mobile-stage-pill" id="mobile-stage-pill" aria-live="polite">
+                    <span class="msp-dot" aria-hidden="true"></span>
+                    <span id="mobile-stage-text">Stage 1/7 · White Cross</span>
+                  </div>
+                  <div class="order-steps-head">
+                    <span class="mono-label" id="order-method-heading">ACT 3 // BEGINNER LBL</span>
+                    <span class="order-solved-badge" id="order-solved-badge">SOLVED ✓</span>
+                  </div>
+                  <ol class="order-steps-list" id="order-steps-list"></ol>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shared Bottom HUD: 20-Move Chips (Act 2 & 3) + 3-Act Timeline Bar -->
+          <div class="story-bottom" id="story-bottom">
+            <div class="sequence-strip" id="scramble-sequence-strip" aria-label="20-move sequence"></div>
+            <div class="scramble-progress-wrap">
+              <div class="scramble-progress-labels">
+                <span>0% · ANATOMY</span>
+                <span>45% · CHAOS</span>
+                <span>62% · ORDER</span>
+                <span id="story-end-label">100% · SOLVED</span>
+              </div>
+              <div class="scramble-progress-track">
+                <div class="scramble-progress-fill" id="scramble-progress-fill"></div>
+                <div class="story-tick" style="left: 45%"></div>
+                <div class="story-tick" style="left: 62%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. METHODS SECTION (HORIZONTAL SCROLL CARDS — ALL 8 REAL SOLVERS) -->
+    <section id="knowledge" class="section section-horizontal">
+      <div class="horizontal-pin">
+        <div class="container horizontal-header">
+          <div>
+            <div class="eyebrow"><span>04 // 8 SOLVING METHODS</span></div>
+            <h2 class="section-title">Language of the Cube</h2>
+          </div>
+          <div class="horizontal-counter">
+            <span class="mono-label">METHOD</span>
+            <span id="horizontal-index">01</span>
+            <span class="muted">/ 08</span>
+          </div>
+        </div>
+
+        <div class="horizontal-viewport">
+          <div class="horizontal-track" id="horizontal-track">
+            <!-- Populated dynamically with all 8 grouped Method Cards from METHOD_CATALOG -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5B. WHAT IS IT? (ORIGINS & OFFICIAL WCA WORLD RECORDS) -->
+    <section id="about" class="section section-about">
+      <div class="container about-layout">
+        <div class="about-origin-card">
+          <div class="eyebrow"><span>WHAT IS IT // 1974 – PRESENT</span></div>
+          <h2 class="section-title">Born in Budapest.<br /><span class="accent-text">Solved Worldwide.</span></h2>
+          <p class="about-desc">
+            Invented in <strong>1974</strong> by Hungarian architecture professor <strong>Ernő Rubik</strong>
+            and originally called the <strong>&ldquo;Magic Cube&rdquo;</strong> (<em>Bűvös kocka</em>), it began
+            as a hands-on mechanical model for teaching three-dimensional geometry. Licensed and sold worldwide
+            from <strong>1980</strong> as the Rubik&rsquo;s Cube, it became the best-selling puzzle in history.
+          </p>
+          <div class="about-timeline">
+            <div class="about-milestone">
+              <span class="about-year">1974</span>
+              <span class="about-ms-label">Invented by Ernő Rubik (&ldquo;Magic Cube&rdquo;)</span>
+            </div>
+            <div class="about-milestone">
+              <span class="about-year">1980</span>
+              <span class="about-ms-label">Global release as the Rubik&rsquo;s Cube</span>
+            </div>
+            <div class="about-milestone">
+              <span class="about-year">2010</span>
+              <span class="about-ms-label">God&rsquo;s Number proven to be 20 moves</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="about-records-col">
+          <div class="records-header">
+            <span class="mono-label">OFFICIAL WCA 3×3×3 WORLD RECORDS</span>
+            <a
+              href="https://www.worldcubeassociation.org/results/records"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="records-source-link"
+            >worldcubeassociation.org ↗</a>
+          </div>
+
+          <div class="records-grid">
+            <article class="record-card">
+              <div class="record-card-top">
+                <span class="record-tag">3×3×3 SINGLE</span>
+                <span class="record-badge">WR</span>
+              </div>
+              <div class="record-time">2.51<span class="record-unit">s</span></div>
+              <div class="record-holder">Xuanyi Geng <span class="record-native">(耿暄一)</span></div>
+              <div class="record-meta">
+                <span>China</span>
+                <span>·</span>
+                <span>Oct 5–6, 2026</span>
+              </div>
+              <div class="record-comp">Guangzhou Grand Open 2026</div>
+            </article>
+
+            <article class="record-card">
+              <div class="record-card-top">
+                <span class="record-tag">3×3×3 AVERAGE</span>
+                <span class="record-badge">WR</span>
+              </div>
+              <div class="record-time">3.51<span class="record-unit">s</span></div>
+              <div class="record-holder">Yiheng Wang <span class="record-native">(王艺衡)</span></div>
+              <div class="record-meta">
+                <span>China</span>
+                <span>·</span>
+                <span>Jun 17, 2026</span>
+              </div>
+              <div class="record-comp">Hefei Cubing League 3x3 III 2026</div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. PLAY SECTION -->
+    <section id="play" class="section section-play">
+      <div class="container play-layout">
+        <div class="play-stage-col">
+          <div class="play-stage-header">
+            <div class="eyebrow"><span>05 // INTERACTIVE SANDBOX</span></div>
+            <div class="play-status-pill" id="play-status-pill">
+              <span class="status-dot"></span>
+              <span id="play-status-text">SOLVED</span>
+            </div>
+          </div>
+
+          <!-- Dedicated interactive touch/drag pad over the cube -->
+          <div class="play-cube-pad cube-drag-pad" data-drag-zone="play" role="region" aria-label="Playable 3D Rubik's Cube — drag to rotate">
+            <span class="play-pad-hint">DRAG TO ORBIT · KEYS R L U D F B</span>
+          </div>
+        </div>
+
+        <div class="play-controls-col">
+          <div class="control-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Take Control</h2>
+                <p class="panel-sub">Queue single-layer turns, scramble randomly, or unwind your exact move history.</p>
+              </div>
+              <button type="button" class="icon-btn" id="btn-reset-view" title="Reset camera angle" aria-label="Reset camera angle">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                  <path d="M3.5 10a6.5 6.5 0 1 1 1.9 4.6M3.5 15v-4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Move Buttons -->
+            <div class="move-group">
+              <span class="group-label">CLOCKWISE (+90°)</span>
+              <div class="move-btn-grid">
+                <button type="button" class="move-btn" data-move="R">R</button>
+                <button type="button" class="move-btn" data-move="L">L</button>
+                <button type="button" class="move-btn" data-move="U">U</button>
+                <button type="button" class="move-btn" data-move="D">D</button>
+                <button type="button" class="move-btn" data-move="F">F</button>
+                <button type="button" class="move-btn" data-move="B">B</button>
+              </div>
+            </div>
+
+            <div class="move-group">
+              <span class="group-label">PRIME / COUNTER-CLOCKWISE (-90°)</span>
+              <div class="move-btn-grid">
+                <button type="button" class="move-btn is-prime" data-move="R'">R'</button>
+                <button type="button" class="move-btn is-prime" data-move="L'">L'</button>
+                <button type="button" class="move-btn is-prime" data-move="U'">U'</button>
+                <button type="button" class="move-btn is-prime" data-move="D'">D'</button>
+                <button type="button" class="move-btn is-prime" data-move="F'">F'</button>
+                <button type="button" class="move-btn is-prime" data-move="B'">B'</button>
+              </div>
+            </div>
+
+            <!-- Action Row -->
+            <div class="play-action-row">
+              <button type="button" class="btn-primary play-action-btn" id="btn-scramble">
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="M3 6h3.5l7 8H17m0 0-2.5-2.5M17 14l-2.5 2.5M3 14h3.5l2-2.3M11.5 8.3 13.5 6H17m0 0-2.5-2.5M17 6l-2.5 2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Scramble</span>
+              </button>
+              <button type="button" class="btn-secondary play-action-btn" id="btn-solve">
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="M4.5 10.5 8.2 14.2 15.8 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Solve</span>
+              </button>
+              <button type="button" class="btn-ghost play-algo-btn" id="btn-sexy-move" title="Run R U R' U'">
+                R U R' U'
+              </button>
+            </div>
+
+            <!-- History Tape -->
+            <div class="history-box">
+              <div class="history-head">
+                <span class="group-label">MOVE HISTORY</span>
+                <span class="mono-tag" id="play-move-count">0 MOVES</span>
+              </div>
+              <div class="history-tape" id="play-history-tape">
+                <span class="history-empty">No moves yet — tap any face above</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. THEME PICKER -->
+    <section id="themes" class="section section-themes">
+      <div class="container themes-layout">
+        <div class="themes-copy">
+          <div class="eyebrow"><span>06 // SURFACE FINISH</span></div>
+          <h2 class="section-title">Recolour Every Sticker.</h2>
+          <p class="section-sub">
+            Switch between the classic factory pigments, high-voltage cyan-spectrum neon, or architectural monochrome.
+            Only the six <code>Sticker_*</code> materials transition—preserving the matte body and lighting seamlessly.
+          </p>
+
+          <div class="theme-cards" role="radiogroup" aria-label="Cube sticker theme">
+            <button type="button" class="theme-card is-active" data-theme="classic" role="radio" aria-checked="true">
+              <div class="theme-card-top">
+                <span class="theme-name">Classic</span>
+                <span class="theme-tag">ORIGINAL GLB</span>
+              </div>
+              <div class="theme-swatches" data-swatches="classic">
+                <span style="--sw:#fff7ff"></span>
+                <span style="--sw:#ffef48"></span>
+                <span style="--sw:#ef3923"></span>
+                <span style="--sw:#ff8c0a"></span>
+                <span style="--sw:#41aac8"></span>
+                <span style="--sw:#82ca38"></span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme="neon" role="radio" aria-checked="false">
+              <div class="theme-card-top">
+                <span class="theme-name">Neon</span>
+                <span class="theme-tag">CYAN SPECTRUM</span>
+              </div>
+              <div class="theme-swatches" data-swatches="neon">
+                <span style="--sw:#e8fbff"></span>
+                <span style="--sw:#ffe600"></span>
+                <span style="--sw:#00f0ff"></span>
+                <span style="--sw:#ff7a00"></span>
+                <span style="--sw:#2979ff"></span>
+                <span style="--sw:#00ff85"></span>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme="mono" role="radio" aria-checked="false">
+              <div class="theme-card-top">
+                <span class="theme-name">Mono</span>
+                <span class="theme-tag">ARCHITECTURAL</span>
+              </div>
+              <div class="theme-swatches" data-swatches="mono">
+                <span style="--sw:#f8fafc"></span>
+                <span style="--sw:#cbd5e1"></span>
+                <span style="--sw:#94a3b8"></span>
+                <span style="--sw:#64748b"></span>
+                <span style="--sw:#475569"></span>
+                <span style="--sw:#283548"></span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="themes-stage-pad cube-drag-pad" data-drag-zone="themes" role="region" aria-label="Theme preview cube — drag to inspect">
+          <div class="drag-hint">
+            <span>DRAG TO INSPECT FINISH</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. FINAL CTA + FOOTER -->
+    <section id="cta" class="section section-cta">
+      <div class="container cta-inner">
+        <div class="cta-stage-pad cube-drag-pad" data-drag-zone="cta" role="region" aria-label="Solved 3D cube — drag to rotate"></div>
+        <div class="eyebrow"><span>07 // YOUR TURN</span></div>
+        <h2 class="cta-title">Every Scramble Has a Way Home.</h2>
+        <p class="cta-sub">
+          Jump back into the live 3D sandbox, test your own algorithms, or watch the 20-move solve again.
+        </p>
+
+        <div class="magnetic-wrap" id="magnetic-wrap">
+          <button type="button" class="magnetic-btn" id="magnetic-cta">
+            <span class="magnetic-btn-bg" aria-hidden="true"></span>
+            <span class="magnetic-btn-label">
+              <span>Launch Interactive Cube</span>
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+                <path d="M4.5 10h11m0 0-4-4m4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+        </div>
+
+        <button type="button" class="back-top-link" data-scroll-to="#hero">
+          Back to top ↑
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-link">
+          <svg class="brand-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" />
+            <rect x="9.25" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+            <rect x="16.5" y="2" width="5.5" height="5.5" rx="1" fill="currentColor" />
+            <rect x="2" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+            <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="1" fill="#00E5FF" />
+            <rect x="16.5" y="9.25" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+            <rect x="2" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" />
+            <rect x="9.25" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" opacity="0.45" />
+            <rect x="16.5" y="16.5" width="5.5" height="5.5" rx="1" fill="currentColor" />
+          </svg>
+          <span>CUBE</span>
+        </span>
+        <span class="footer-spec">Three.js · GLTFLoader · GSAP ScrollTrigger · Lenis</span>
+      </div>
+      <div class="footer-links">
+        <a href="#hero" data-scroll-to="#hero">Hero</a>
+        <a href="#story" data-scroll-to="#story">Story</a>
+        <a href="#knowledge" data-scroll-to="#knowledge">Method</a>
+        <a href="#play" data-scroll-to="#play">Play</a>
+        <a href="#themes" data-scroll-to="#themes">Themes</a>
+      </div>
+      <div class="footer-meta">
+        <span>43,252,003,274,489,856,000 STATES</span>
+      </div>
+    </div>
+    <div class="container footer-copyright">
+      <span>© 2026 Baarath R. All rights reserved.</span>
+    </div>
+  </footer>
+
+  <!-- App Logic -->
+  <script type="module" src="js/main.js?v=29"></script>
+</body>
+</html>
