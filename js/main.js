@@ -647,11 +647,21 @@ function renderOrderStagesUI(solution) {
   });
 }
 
+function updateSequenceStripScrollMasks() {
+  if (!scrambleStrip || !scrambleStrip.classList.contains('is-grouped')) {
+    scrambleStrip?.classList.remove('can-scroll-left', 'can-scroll-right');
+    return;
+  }
+  const maxScroll = Math.max(0, scrambleStrip.scrollWidth - scrambleStrip.clientWidth);
+  scrambleStrip.classList.toggle('can-scroll-left', scrambleStrip.scrollLeft > 4);
+  scrambleStrip.classList.toggle('can-scroll-right', maxScroll - scrambleStrip.scrollLeft > 4);
+}
+
 function renderScrambleStripForAct2() {
   if (currentStripMode === 'scramble') return;
   currentStripMode = 'scramble';
   act3ChipEls = [];
-  scrambleStrip.classList.remove('is-grouped');
+  scrambleStrip.classList.remove('is-grouped', 'can-scroll-left', 'can-scroll-right');
   scrambleStrip.innerHTML = '';
   currentScramble.forEach((m, idx) => {
     const el = document.createElement('span');
@@ -695,10 +705,14 @@ function renderSolutionStripForAct3() {
     scrambleStrip.appendChild(group);
   });
   scrambleStrip.scrollLeft = 0;
+  updateSequenceStripScrollMasks();
 }
 
 function initScrambleStrip() {
   renderScrambleStripForAct2();
+  if (scrambleStrip) {
+    scrambleStrip.addEventListener('scroll', updateSequenceStripScrollMasks, { passive: true });
+  }
 }
 
 // Real geometric solved check across all 26 cubies (positions + sticker orientations)
@@ -1472,7 +1486,7 @@ function updateInspectInfoCard(slotIdx, alpha) {
       dot.classList.toggle('is-done', idx < slotIdx);
     });
   }
-  const isMobile = window.innerWidth <= 900;
+  const isMobile = window.innerWidth <= 900 && !(window.innerWidth >= 760 && window.innerHeight <= 660);
   inspectInfoCard.classList.add('is-visible');
   inspectInfoCard.style.opacity = alpha.toFixed(3);
   if (isMobile) {
@@ -2136,6 +2150,10 @@ function applyStoryProgress(progress) {
         chip.classList.add('is-done');
         chip.classList.remove('is-active');
       });
+      if (scrambleStrip && scrambleStrip.scrollWidth > scrambleStrip.clientWidth) {
+        scrambleStrip.scrollLeft = Math.max(0, scrambleStrip.scrollWidth - scrambleStrip.clientWidth);
+      }
+      updateSequenceStripScrollMasks();
     }
     return;
   }
@@ -2200,6 +2218,7 @@ function applyStoryProgress(progress) {
       const targetScroll = activeChip.offsetLeft - scrambleStrip.clientWidth * 0.5 + activeChip.offsetWidth * 0.5;
       scrambleStrip.scrollLeft = Math.max(0, targetScroll);
     }
+    updateSequenceStripScrollMasks();
 
     updateOrderStepsUI(activeStageIdx, completedMask, false);
   }
@@ -2465,26 +2484,33 @@ function computeStageTransform() {
     // Act 2 (Chaos) & Act 3 (Order)
     const leftRect = storySideLeft?.getBoundingClientRect();
     const rightRect = storySideRight?.getBoundingClientRect();
+    // When .story-pin unpins at the end and scrolls UP off-screen, convert child rects back into
+    // pinned viewport space so the 3D cube stays locked inside .story-pin while CSS translate3d
+    // carries #canvas-wrap, glow & watermark off the top in 1:1 pixel sync!
+    const pinRect = storyPin?.getBoundingClientRect();
+    const scrollOutY = pinRect && storyProgress >= 0.9 && pinRect.top < -0.5 ? pinRect.top : 0;
+    const isSideBySideStory = w > 900 || (w >= 760 && h <= 660);
 
     if (isPhoneViewport()) {
       // Phone-only (<= 600px): compact top notation+counter bar + single Act 3 stage pill ->
       // reserves >= 55-65% of vertical stage strictly for a large, unobstructed 3D cube!
-      const leftBottom = leftRect && leftRect.height > 8 ? leftRect.bottom : navBottom + 100;
+      const leftBottom = leftRect && leftRect.height > 8 ? leftRect.bottom - scrollOutY : navBottom + 100;
       const stagePillRect =
         storyProgress >= ACT2_END && mobileStagePill ? mobileStagePill.getBoundingClientRect() : null;
-      const stagePillBottom = stagePillRect && stagePillRect.height > 8 ? stagePillRect.bottom : leftBottom;
+      const stagePillBottom =
+        stagePillRect && stagePillRect.height > 8 ? stagePillRect.bottom - scrollOutY : leftBottom;
       const hudBottom = Math.max(leftBottom, stagePillBottom);
       const rawTop = hudBottom + 14;
-      const rawBottom = (botRect && botRect.top > h * 0.5 ? botRect.top : h - 92) - 12;
+      const rawBottom = (botRect && botRect.top - scrollOutY > h * 0.5 ? botRect.top - scrollOutY : h - 92) - 12;
       const safeTop = Math.max(navBottom + 16, Math.min(rawTop, h * 0.40));
       const safeBottom = Math.max(safeTop + h * 0.45, Math.min(h - 20, rawBottom));
       fitCubeInSafeBox(10, safeTop, w - 10, safeBottom, 1.84, 0.30, 0.56);
-    } else if (isMobile) {
-      const leftBottom = leftRect ? leftRect.bottom : 175;
+    } else if (!isSideBySideStory) {
+      const leftBottom = leftRect ? leftRect.bottom - scrollOutY : 175;
       const rightBottom =
-        storyProgress >= ACT2_END && rightRect && rightRect.height > 10 ? rightRect.bottom : leftBottom;
+        storyProgress >= ACT2_END && rightRect && rightRect.height > 10 ? rightRect.bottom - scrollOutY : leftBottom;
       const rawTop = Math.max(leftBottom, rightBottom) + 16;
-      const rawBottom = (botRect ? botRect.top : h - 125) - 14;
+      const rawBottom = (botRect ? botRect.top - scrollOutY : h - 125) - 14;
       let safeTop = Math.max(navBottom + 20, Math.min(rawTop, h * 0.62));
       let safeBottom = Math.min(h - 24, rawBottom);
       if (safeBottom - safeTop < 120) {
@@ -2493,17 +2519,22 @@ function computeStageTransform() {
       }
       fitCubeInSafeBox(16, safeTop, w - 16, safeBottom, 2.18, 0.19, 0.44);
     } else {
-      const rawTop = (topRect ? topRect.bottom : 115) + 20;
-      const rawBottom = (botRect ? botRect.top : h - 115) - 18;
-      let safeTop = Math.max(navBottom + 28, Math.min(rawTop, h * 0.34));
-      let safeBottom = Math.min(h - 24, rawBottom);
-      if (safeBottom - safeTop < 220) {
-        safeTop = navBottom + 28;
-        safeBottom = Math.max(safeTop + 260, h - 120);
+      const isShortDesk = h <= 660;
+      const padV = isShortDesk ? 10 : 20;
+      const rawTop = (topRect ? topRect.bottom - scrollOutY : 115) + padV;
+      const rawBottom = (botRect ? botRect.top - scrollOutY : h - 115) - (isShortDesk ? 10 : 18);
+      const minTop = (siteHeaderEl?.getBoundingClientRect().bottom || 66) + (isShortDesk ? 12 : 46);
+      let safeTop = Math.max(minTop, Math.min(rawTop, h * 0.34));
+      let safeBottom = Math.min(h - (isShortDesk ? 12 : 24), rawBottom);
+      const minBoxH = isShortDesk ? 140 : 220;
+      if (safeBottom - safeTop < minBoxH) {
+        safeTop = minTop;
+        safeBottom = Math.max(safeTop + minBoxH, h - (isShortDesk ? 78 : 120));
       }
-      const safeLeft = (leftRect ? leftRect.right : 260) + 24;
-      const safeRight = (rightRect ? rightRect.left : w - 260) - 24;
-      fitCubeInSafeBox(safeLeft, safeTop, safeRight, safeBottom, 2.14, 0.32, 0.68);
+      const padH = isShortDesk ? 14 : 24;
+      const safeLeft = (leftRect ? leftRect.right : 260) + padH;
+      const safeRight = (rightRect ? rightRect.left : w - 260) - padH;
+      fitCubeInSafeBox(safeLeft, safeTop, safeRight, safeBottom, isShortDesk ? 2.02 : 2.14, 0.28, 0.68);
     }
 
     const act23T = Math.max(0, Math.min(1, (storyProgress - ACT1_END) / (SOLVED_DWELL_START - ACT1_END)));
@@ -3204,27 +3235,14 @@ function initSmoothScrollAndTriggers() {
     onEnterBack: () => setActiveSection('hero'),
   });
 
-  // Section 3: Unified 3-Act Story visibility activation (switches cleanly BEFORE pin so cube never clips navbar)
-  ScrollTrigger.create({
-    trigger: '#story',
-    start: 'top 45%',
-    end: 'bottom 45%',
-    onEnter: () => setActiveSection('story'),
-    onEnterBack: () => setActiveSection('story'),
-    onLeaveBack: () => {
-      storyProgress = 0;
-      explodeFactor = 0;
-      cleanupAct1Visuals();
-      setActiveSection('hero');
-    },
-  });
-
   // Section 3: Unified Pinned 3-Act 3D Stage (Anatomy 0–45% -> Chaos 45–62% -> Order 62–100%)
   storyScrollTrigger = ScrollTrigger.create({
     trigger: '#story',
     pin: '.story-pin',
+    pinSpacing: true,
+    invalidateOnRefresh: true,
     start: 'top top',
-    end: '+=920%',
+    end: () => `+=${Math.round(window.innerHeight * 9.2)}`,
     scrub: prefersReducedMotion ? false : 0.45,
     anticipatePin: 1,
     onEnter: () => setActiveSection('story'),
@@ -3243,6 +3261,27 @@ function initSmoothScrollAndTriggers() {
       if (activeSection === 'story') {
         applyStoryProgress(storyProgress);
       }
+    },
+  });
+
+  // Section 3: Unified 3-Act Story visibility activation (enters cleanly at 45% vh before pin,
+  // stays active until .story-pin has completely scrolled off the top, and immediately restores
+  // SOLVED ✓ when scrolling back up from #knowledge)
+  ScrollTrigger.create({
+    trigger: '#story',
+    start: 'top 45%',
+    end: 'bottom top',
+    invalidateOnRefresh: true,
+    onEnter: () => setActiveSection('story'),
+    onEnterBack: () => {
+      storyProgress = 1;
+      setActiveSection('story');
+    },
+    onLeaveBack: () => {
+      storyProgress = 0;
+      explodeFactor = 0;
+      cleanupAct1Visuals();
+      setActiveSection('hero');
     },
   });
 
@@ -3572,6 +3611,7 @@ function loadCubeModel() {
 // Main 60fps Render Loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
+let prevCanvasAlpha = 1;
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -3583,50 +3623,78 @@ function animate(now) {
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
 
-  // Compute responsive target stage position & scale
-  computeStageTransform();
-
-  // Compute continuous fade alpha:
-  // - While #story is pinned (including SOLVED ✓ dwell 0.93–1.00): cube & SOLVED panels stay 100% visible!
-  // - As #story unpins and #knowledge enters from bottom (98% -> 62% vh): fade BOTH the cube AND the
-  //   SOLVED panels out together in lockstep so the cube never disappears while panels remain visible,
-  //   and everything is 100% faded before "Language of the Cube" reaches the stage!
   const vh = window.innerHeight;
-  let canvasAlpha = 1;
-  let storyHudAlpha = 1;
+  const storyPinRect = storyPin?.getBoundingClientRect();
   const knowledgeRect = knowledgeSectionEl?.getBoundingClientRect();
   const aboutRect = aboutSectionEl?.getBoundingClientRect();
   const playRect = playSectionEl?.getBoundingClientRect();
 
+  // Seamless scroll-back guard: if user scrolls up out of #knowledge and .story-pin re-enters from top,
+  // immediately restore solved Story state with zero 1-frame gap.
+  if (
+    activeSection === 'knowledge' &&
+    storyPinRect &&
+    storyPinRect.top < 0 &&
+    storyPinRect.bottom > 2 &&
+    knowledgeRect &&
+    knowledgeRect.top > 2
+  ) {
+    storyProgress = 1;
+    setActiveSection('story');
+  }
+
+  // Compute responsive target stage position & scale
+  computeStageTransform();
+
+  // At the end of #story, .story-pin unpins and scrolls UP off the top of the viewport as one solid block
+  // right above #knowledge (zero fading in place, zero overlap!). Move the fixed 3D canvas, radial halo,
+  // and big SOLVED ✓ watermark UP in exact 1:1 pixel lockstep with .story-pin, and clip/hide them at
+  // storyPinRect.bottom so not a single pixel ever appears over or behind "Language of the Cube".
+  const isStoryScrollingOut =
+    activeSection === 'story' &&
+    Boolean(storyPinRect) &&
+    storyProgress >= 0.9 &&
+    storyPinRect.top < -0.5;
+  const storyScrollOutY = isStoryScrollingOut ? storyPinRect.top : 0;
+  const storyBottomEdge = isStoryScrollingOut ? storyPinRect.bottom : vh;
+
+  let canvasAlpha = 1;
   if (
     activeSection === 'knowledge' ||
     activeSection === 'about' ||
-    (knowledgeRect && knowledgeRect.top <= vh * 0.62 && knowledgeRect.bottom >= vh * 0.82) ||
+    (isStoryScrollingOut && storyBottomEdge <= 1) ||
+    (knowledgeRect && knowledgeRect.top <= 1 && knowledgeRect.bottom >= vh * 0.82) ||
     (aboutRect && aboutRect.top <= vh * 0.84 && aboutRect.bottom >= vh * 0.32)
   ) {
     canvasAlpha = 0;
-    storyHudAlpha = 0;
-  } else if (activeSection === 'story' && knowledgeRect && knowledgeRect.top < vh) {
-    const exitAlpha = smoothstep(vh * 0.62, vh * 0.98, knowledgeRect.top);
-    canvasAlpha = exitAlpha;
-    storyHudAlpha = exitAlpha;
   } else if (activeSection === 'play' && playRect && playRect.top > vh * 0.56) {
     // Smooth fade-in as #play rises from 82% -> 56% of viewport (already centered in .play-cube-pad)
     canvasAlpha = 1 - smoothstep(vh * 0.56, vh * 0.82, playRect.top);
   }
 
+  // Story HUD always stays solid (opacity 1) and scrolls cleanly off the top with .story-pin
   if (storyHudEl) {
-    storyHudEl.style.opacity = storyHudAlpha.toFixed(3);
+    storyHudEl.style.opacity = '1';
   }
 
   canvasWrap.style.opacity = canvasAlpha.toFixed(3);
   canvasWrap.style.visibility = canvasAlpha <= 0.002 ? 'hidden' : 'visible';
+  if (isStoryScrollingOut && canvasAlpha > 0.002) {
+    canvasWrap.style.transform = `translate3d(0, ${storyScrollOutY.toFixed(1)}px, 0)`;
+    const canvasClipBottom = Math.max(0, Math.ceil(vh - storyPinRect.height));
+    canvasWrap.style.clipPath = canvasClipBottom > 0 ? `inset(0px 0px ${canvasClipBottom}px 0px)` : '';
+  } else {
+    canvasWrap.style.transform = '';
+    canvasWrap.style.clipPath = '';
+  }
 
-  // Smoothly lerp rig position & scale (instant snap while faded to 0 or during Act 1 perspective camera!)
+  // Smoothly lerp rig position & scale (instant snap while hidden, re-appearing from hidden, or in Act 1!)
   const isPadSection =
     activeSection === 'hero' || activeSection === 'play' || activeSection === 'themes' || activeSection === 'cta';
   const inAct1Persp = activeSection === 'story' && storyProgress < ACT1_END && currentAct1CamBlend > 0.01;
-  const rigLerp = prefersReducedMotion || canvasAlpha <= 0.01 || inAct1Persp ? 1 : isPadSection ? 0.26 : 0.14;
+  const justReappeared = prevCanvasAlpha <= 0.01 && canvasAlpha > 0.01;
+  const rigLerp =
+    prefersReducedMotion || canvasAlpha <= 0.01 || justReappeared || inAct1Persp ? 1 : isPadSection ? 0.26 : 0.14;
   stageRig.position.lerp(rigTargetPos, rigLerp);
   if (!gsap.isTweening(stageRig.scale)) {
     const nextScale = THREE.MathUtils.lerp(stageRig.scale.x, rigTargetScale, rigLerp);
@@ -3641,7 +3709,7 @@ function animate(now) {
 
   // Sync soft radial halo (#cube-stage-bg) strictly behind canvas
   if (cubeStageBg) {
-    if (!stageBoxCur.initialized || prefersReducedMotion || canvasAlpha <= 0.01) {
+    if (!stageBoxCur.initialized || prefersReducedMotion || canvasAlpha <= 0.01 || justReappeared) {
       stageBoxCur.x = stageBoxTarget.x;
       stageBoxCur.y = stageBoxTarget.y;
       stageBoxCur.w = stageBoxTarget.w;
@@ -3655,28 +3723,47 @@ function animate(now) {
       stageBoxCur.h = THREE.MathUtils.lerp(stageBoxCur.h, stageBoxTarget.h, boxLerp);
     }
     const bgAlpha = stageBoxTarget.opacity * canvasAlpha;
-    cubeStageBg.style.transform = `translate3d(${stageBoxCur.x.toFixed(1)}px, ${stageBoxCur.y.toFixed(1)}px, 0)`;
+    const bgY = stageBoxCur.y + storyScrollOutY;
+    cubeStageBg.style.transform = `translate3d(${stageBoxCur.x.toFixed(1)}px, ${bgY.toFixed(1)}px, 0)`;
     cubeStageBg.style.width = `${Math.max(0, stageBoxCur.w).toFixed(1)}px`;
     cubeStageBg.style.height = `${Math.max(0, stageBoxCur.h).toFixed(1)}px`;
     cubeStageBg.style.opacity = bgAlpha.toFixed(3);
+    if (isStoryScrollingOut && bgAlpha > 0.002) {
+      const bgOverflowBottom = Math.max(0, Math.ceil(bgY + stageBoxCur.h - storyBottomEdge));
+      cubeStageBg.style.clipPath = bgOverflowBottom > 0 ? `inset(0px 0px ${bgOverflowBottom}px 0px)` : '';
+    } else {
+      cubeStageBg.style.clipPath = '';
+    }
 
     if (cubeContactGlow) {
       const glowOpacity = Math.max(0.18, 0.92 - explodeFactor * 0.65);
       cubeContactGlow.style.opacity = glowOpacity.toFixed(2);
     }
 
-    // Center & fade background notation watermark strictly behind cube during Act 2 & Act 3
+    // Center & move background notation watermark strictly behind cube during Act 2 & Act 3
     if (scrambleNotationBg) {
-      if (activeSection === 'story' && storyProgress >= ACT1_END) {
+      if (activeSection === 'story' && storyProgress >= ACT1_END && canvasAlpha > 0.002) {
         const centerY = stageBoxCur.y + stageBoxCur.h * 0.5;
         const offsetY = centerY - vh * 0.5;
-        scrambleNotationBg.style.transform = `translate3d(0, ${offsetY.toFixed(1)}px, 0)`;
+        const wmY = offsetY + storyScrollOutY;
+        scrambleNotationBg.style.visibility = 'visible';
+        scrambleNotationBg.style.transform = `translate3d(0, ${wmY.toFixed(1)}px, 0)`;
         scrambleNotationBg.style.opacity = canvasAlpha.toFixed(3);
+        if (isStoryScrollingOut) {
+          const wmOverflowBottom = Math.max(0, Math.ceil(vh + wmY - storyBottomEdge));
+          scrambleNotationBg.style.clipPath = wmOverflowBottom > 0 ? `inset(0px 0px ${wmOverflowBottom}px 0px)` : '';
+        } else {
+          scrambleNotationBg.style.clipPath = '';
+        }
       } else {
         scrambleNotationBg.style.opacity = '0';
+        scrambleNotationBg.style.visibility = 'hidden';
+        scrambleNotationBg.style.clipPath = '';
       }
     }
   }
+
+  prevCanvasAlpha = canvasAlpha;
 
   // Subtle ambient float in Hero, Themes, CTA (scaled to 1-unit cube)
   const shouldFloat =
@@ -3789,8 +3876,16 @@ window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     ScrollTrigger.refresh();
+    updateSequenceStripScrollMasks();
   }, 160);
 });
+
+// Ensure ScrollTrigger pin metrics stay exact once Google Fonts finish loading
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    ScrollTrigger.refresh();
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Boot
