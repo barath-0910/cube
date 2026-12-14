@@ -665,6 +665,12 @@ body:not(.is-loading) .site-header {
   border-radius: var(--radius-lg);
 }
 
+@media (min-width: 1024px) {
+  .hero-stage-pad {
+    transform: translate(-4vw, -7.2vh);
+  }
+}
+
 .drag-hint {
   display: inline-flex;
   align-items: center;
