@@ -32,6 +32,7 @@ const ScrollTrigger = window.ScrollTrigger;
 const Lenis = window.Lenis;
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -184,6 +185,32 @@ const storyEndLabel = document.getElementById('story-end-label');
 function isPhoneViewport() {
   return window.matchMedia('(max-width: 600px)').matches;
 }
+
+// Mobile / touch helper (<= 900px or coarse touch pointer): prevents Android/iOS address-bar
+// height resizes from recalculating pinned ScrollTrigger spacers or running Lenis on touch.
+// Standard desktop (> 900px, pointer: fine) always returns false and stays 100% unchanged.
+function isMobileOrTouch() {
+  return (
+    window.matchMedia('(max-width: 900px)').matches ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+let lastViewportWidth = window.innerWidth;
+let stableMobileVh = window.innerHeight;
+let pendingWidthRefresh = false;
+
+function syncMobileStableVh(forceUpdate = false) {
+  if (isMobileOrTouch()) {
+    if (forceUpdate) {
+      stableMobileVh = window.innerHeight;
+    }
+    document.documentElement.style.setProperty('--mobile-vh', `${stableMobileVh}px`);
+  } else {
+    document.documentElement.style.removeProperty('--mobile-vh');
+  }
+}
+syncMobileStableVh(true);
 
 // Act 1 Anatomy Teardown on the Ground HUD (Zero Leader Lines)
 const act1TitleEl = document.getElementById('act1-title');
@@ -3196,7 +3223,9 @@ function scrollToTarget(selector) {
 }
 
 function initSmoothScrollAndTriggers() {
-  if (!prefersReducedMotion && typeof Lenis === 'function') {
+  // Desktop uses Lenis smooth wheel; phones/touch devices use pure native touch scrolling
+  // so nothing fights Android Chrome momentum or address-bar hide/show.
+  if (!prefersReducedMotion && !isMobileOrTouch() && typeof Lenis === 'function') {
     lenis = new Lenis({
       duration: 1.15,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -3242,7 +3271,7 @@ function initSmoothScrollAndTriggers() {
     pinSpacing: true,
     invalidateOnRefresh: true,
     start: 'top top',
-    end: () => `+=${Math.round(window.innerHeight * 9.2)}`,
+    end: () => `+=${Math.round((isMobileOrTouch() ? stableMobileVh : window.innerHeight) * 9.2)}`,
     scrub: prefersReducedMotion ? false : 0.45,
     anticipatePin: 1,
     onEnter: () => setActiveSection('story'),
@@ -3863,27 +3892,53 @@ window.__cubeDebug = {
 // ---------------------------------------------------------------------------
 let resizeTimer = null;
 window.addEventListener('resize', () => {
-  const aspect = window.innerWidth / window.innerHeight;
+  const curW = window.innerWidth;
+  const curH = window.innerHeight;
+  const widthChanged = Math.abs(curW - lastViewportWidth) > 2;
+  if (widthChanged) {
+    lastViewportWidth = curW;
+    pendingWidthRefresh = true;
+    syncMobileStableVh(true);
+  }
+
+  const aspect = curW / curH;
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
   defaultIsoCamera.aspect = aspect;
   defaultIsoCamera.updateProjectionMatrix();
   defaultIsoCamera.updateMatrixWorld(true);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(curW, curH);
   if (dofRT) ensureDofPass();
 
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    ScrollTrigger.refresh();
+    // On phones/touch, NEVER call ScrollTrigger.refresh() on height-only resizes (Android/iOS
+    // address bar show/hide) — only refresh when width or orientation actually changes!
+    if (!isMobileOrTouch() || pendingWidthRefresh) {
+      pendingWidthRefresh = false;
+      ScrollTrigger.refresh();
+    }
     updateSequenceStripScrollMasks();
   }, 160);
+});
+
+window.addEventListener('orientationchange', () => {
+  pendingWidthRefresh = true;
+  setTimeout(() => {
+    lastViewportWidth = window.innerWidth;
+    syncMobileStableVh(true);
+    ScrollTrigger.refresh();
+    updateSequenceStripScrollMasks();
+  }, 240);
 });
 
 // Ensure ScrollTrigger pin metrics stay exact once Google Fonts finish loading
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => {
-    ScrollTrigger.refresh();
+    if (!isMobileOrTouch() || window.scrollY < 40) {
+      ScrollTrigger.refresh();
+    }
   });
 }
 

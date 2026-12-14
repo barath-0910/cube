@@ -4096,6 +4096,20 @@ body:not(.is-loading) .site-header {
   }
 }
 
+/* Stable mobile viewport height (set once per width/orientation in JS) so Android/iOS
+   address bar show/hide never resizes pinned Story or Method sections mid-scroll! */
+@media (max-width: 900px), (pointer: coarse) {
+  .section-hero,
+  .section-story {
+    min-height: var(--mobile-vh, 100svh);
+  }
+
+  .story-pin,
+  .horizontal-pin {
+    height: var(--mobile-vh, 100svh);
+  }
+}
+
 /* ==========================================================================
    PREFERS-REDUCED-MOTION SUPPORT
    ========================================================================== */
